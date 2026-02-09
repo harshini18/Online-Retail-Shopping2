@@ -46,6 +46,7 @@ export const categoryAPI = {
 export const inventoryAPI = {
     getStock: (productId) => api.get(`/api/inventory/${productId}`),
     updateStock: (productId, quantity) => api.put(`/api/inventory/${productId}/stock?quantity=${quantity}`),
+    addToStock: (productId, quantity) => api.post(`/api/inventory/${productId}/add?quantity=${quantity}`),
 };
 
 // Cart Service

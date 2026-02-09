@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
     Home, ShoppingCart, Package, Bell, LogOut, Search, Plus, Minus, Trash2, CreditCard,
-    Sparkles, TrendingUp, Tag, Star, Heart, Filter, X
+    Sparkles, TrendingUp, Tag, Star, Heart, Filter, X, AlertCircle, CheckCircle
 } from 'lucide-react';
 import { productAPI, cartAPI, orderAPI, paymentAPI, notificationAPI } from '../services/api';
 
@@ -29,6 +29,7 @@ const UserDashboard = () => {
     const [priceRange, setPriceRange] = useState({ min: '', max: '' });
     const [sortBy, setSortBy] = useState('name-asc');
     const [categories, setCategories] = useState([]);
+    const [inventoryMap, setInventoryMap] = useState({});
 
     useEffect(() => {
         loadData();
@@ -57,12 +58,40 @@ const UserDashboard = () => {
             setCart(cartRes.data);
             setOrders(ordersRes.data);
             setNotifications(notifRes.data);
+
+            // Load inventory for all products
+            if (productsRes.data && productsRes.data.length > 0) {
+                loadInventoryData(productsRes.data);
+            }
         } catch (error) {
             console.error('Error loading data:', error);
         }
     };
 
+    const loadInventoryData = async (productList) => {
+        const inventoryData = {};
+        await Promise.all(
+            productList.map(async (product) => {
+                try {
+                    const res = await inventoryAPI.getStock(product.id);
+                    inventoryData[product.id] = res.data?.quantity || 0;
+                } catch (err) {
+                    console.error(`Failed to load inventory for product ${product.id}`, err);
+                    inventoryData[product.id] = 0;
+                }
+            })
+        );
+        setInventoryMap(inventoryData);
+    };
+
     const handleAddToCart = async (product) => {
+        // Check stock availability
+        const currentStock = inventoryMap[product.id] || 0;
+        if (currentStock === 0) {
+            alert('This product is out of stock!');
+            return;
+        }
+
         try {
             await cartAPI.addToCart({
                 userId: user.userId,
@@ -456,34 +485,70 @@ const UserDashboard = () => {
                                     <p className="text-gray-600">No products found</p>
                                 </div>
                             ) : (
-                                filteredProducts.map((product) => (
-                                    <div key={product.id} className="group card hover:shadow-2xl transition-all transform hover:scale-105">
-                                        <div className="relative overflow-hidden rounded-t-xl h-56 bg-white flex items-center justify-center p-4">
-                                            <img
-                                                src={product.imageUrl}
-                                                alt={product.name}
-                                                className="max-w-full max-h-full object-contain"
-                                            />
-                                            <button className="absolute top-3 right-3 p-2 bg-white/90 rounded-full hover:bg-white transition-all opacity-0 group-hover:opacity-100">
-                                                <Heart className="w-5 h-5 text-red-500" />
-                                            </button>
-                                        </div>
-                                        <div className="p-4">
-                                            <p className="text-xs text-purple-600 font-semibold mb-1">{product.category?.name}</p>
-                                            <h3 className="font-bold text-gray-800 mb-2 line-clamp-2 text-lg">{product.name}</h3>
-                                            <p className="text-sm text-gray-600 mb-3 line-clamp-2">{product.description}</p>
-                                            <div className="flex items-center justify-between">
-                                                <span className="text-2xl font-bold text-purple-600">₹{Math.round(product.price)}</span>
-                                                <button
-                                                    onClick={() => handleAddToCart(product)}
-                                                    className="px-4 py-2 bg-gradient-primary text-white rounded-lg hover:shadow-lg transition-all font-semibold"
-                                                >
-                                                    Add to Cart
+                                filteredProducts.map((product) => {
+                                    const stock = inventoryMap[product.id] || 0;
+                                    const isOutOfStock = stock === 0;
+                                    const isLowStock = stock > 0 && stock < 10;
+
+                                    return (
+                                        <div key={product.id} className="group card hover:shadow-2xl transition-all transform hover:scale-105 relative">
+                                            {/* Stock Badge */}
+                                            <div className="absolute top-3 left-3 z-10">
+                                                {isOutOfStock ? (
+                                                    <span className="px-3 py-1 bg-red-500 text-white text-xs font-bold rounded-full flex items-center gap-1 shadow-lg">
+                                                        <X className="w-3 h-3" />
+                                                        Out of Stock
+                                                    </span>
+                                                ) : isLowStock ? (
+                                                    <span className="px-3 py-1 bg-yellow-500 text-white text-xs font-bold rounded-full flex items-center gap-1 shadow-lg">
+                                                        <AlertCircle className="w-3 h-3" />
+                                                        Only {stock} left
+                                                    </span>
+                                                ) : (
+                                                    <span className="px-3 py-1 bg-green-500 text-white text-xs font-bold rounded-full flex items-center gap-1 shadow-lg">
+                                                        <CheckCircle className="w-3 h-3" />
+                                                        In Stock
+                                                    </span>
+                                                )}
+                                            </div>
+
+                                            <div className="relative overflow-hidden rounded-t-xl h-56 bg-white flex items-center justify-center p-4">
+                                                <img
+                                                    src={product.imageUrl}
+                                                    alt={product.name}
+                                                    className={`max-w-full max-h-full object-contain ${isOutOfStock ? 'opacity-50 grayscale' : ''}`}
+                                                />
+                                                {isOutOfStock && (
+                                                    <div className="absolute inset-0 flex items-center justify-center bg-black/20">
+                                                        <span className="text-white font-bold text-xl">OUT OF STOCK</span>
+                                                    </div>
+                                                )}
+                                                <button className="absolute top-3 right-3 p-2 bg-white/90 rounded-full hover:bg-white transition-all opacity-0 group-hover:opacity-100">
+                                                    <Heart className="w-5 h-5 text-red-500" />
                                                 </button>
                                             </div>
+                                            <div className="p-4">
+                                                <p className="text-xs text-purple-600 font-semibold mb-1">{product.category?.name}</p>
+                                                <h3 className="font-bold text-gray-800 mb-2 line-clamp-2 text-lg">{product.name}</h3>
+                                                <p className="text-sm text-gray-600 mb-3 line-clamp-2">{product.description}</p>
+                                                <div className="flex items-center justify-between">
+                                                    <span className="text-2xl font-bold text-purple-600">₹{Math.round(product.price)}</span>
+                                                    <button
+                                                        onClick={() => handleAddToCart(product)}
+                                                        disabled={isOutOfStock}
+                                                        className={`px-4 py-2 rounded-lg transition-all font-semibold ${isOutOfStock
+                                                                ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                                                                : 'bg-gradient-primary text-white hover:shadow-lg'
+                                                            }`}
+                                                    >
+                                                        {isOutOfStock ? 'Out of Stock' : 'Add to Cart'}
+                                                    </button>
+                                                </div>
+                                            </div>
                                         </div>
-                                    </div>
-                                ))
+                                    )
+                                }
+                                )
                             )}
                         </div>
                     </div>
